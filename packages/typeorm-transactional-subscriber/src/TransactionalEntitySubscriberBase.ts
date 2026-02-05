@@ -1,5 +1,8 @@
 import {
   InsertEvent,
+  UpdateEvent,
+  RemoveEvent,
+  SoftRemoveEvent,
   TransactionCommitEvent,
   TransactionRollbackEvent,
   EntitySubscriberInterface,
@@ -24,6 +27,18 @@ import {
 export abstract class TransactionalEntitySubscriberBase<T = any>
 implements EntitySubscriberInterface<T>
 {
+  /** Optional: called after insert is committed (or immediately if not in a transaction). */
+  protected afterInsertCommitted?(event: InsertEvent<T>): void | Promise<void>;
+
+  /** Optional: called after update is committed (or immediately if not in a transaction). */
+  protected afterUpdateCommitted?(event: UpdateEvent<T>): void | Promise<void>;
+
+  /** Optional: called after remove is committed (or immediately if not in a transaction). */
+  protected afterRemoveCommitted?(event: RemoveEvent<T>): void | Promise<void>;
+
+  /** Optional: called after soft remove is committed (or immediately if not in a transaction). */
+  protected afterSoftRemoveCommitted?(event: SoftRemoveEvent<T>): void | Promise<void>;
+
   /**
    * TypeORM: Called after a transaction is started.
    * Increments transaction depth for nested transaction support.
@@ -44,8 +59,8 @@ implements EntitySubscriberInterface<T>
     if (event.queryRunner && event.queryRunner.isTransactionActive) {
       const store = this.getOrCreateTxStore(event.queryRunner);
       store.inserted.push(event);
-    } else if (typeof (this as any).afterInsertCommitted === "function") {
-      await (this as any).afterInsertCommitted(event);
+    } else if (typeof this.afterInsertCommitted === "function") {
+      await this.afterInsertCommitted(event);
     }
   }
 
@@ -57,12 +72,12 @@ implements EntitySubscriberInterface<T>
    *
    * @param event The TypeORM UpdateEvent.
    */
-  public async afterUpdate(event: any) {
+  public async afterUpdate(event: UpdateEvent<T>) {
     if (event.queryRunner && event.queryRunner.isTransactionActive) {
       const store = this.getOrCreateTxStore(event.queryRunner);
       store.updated.push(event);
-    } else if (typeof (this as any).afterUpdateCommitted === "function") {
-      await (this as any).afterUpdateCommitted(event);
+    } else if (typeof this.afterUpdateCommitted === "function") {
+      await this.afterUpdateCommitted(event);
     }
   }
 
@@ -74,21 +89,21 @@ implements EntitySubscriberInterface<T>
    *
    * @param event The TypeORM RemoveEvent.
    */
-  public async afterRemove(event: any) {
+  public async afterRemove(event: RemoveEvent<T>) {
     if (event.queryRunner && event.queryRunner.isTransactionActive) {
       const store = this.getOrCreateTxStore(event.queryRunner);
       store.removed.push(event);
-    } else if (typeof (this as any).afterRemoveCommitted === "function") {
-      await (this as any).afterRemoveCommitted(event);
+    } else if (typeof this.afterRemoveCommitted === "function") {
+      await this.afterRemoveCommitted(event);
     }
   }
 
-  public async afterSoftRemove(event: any) {
+  public async afterSoftRemove(event: SoftRemoveEvent<T>) {
     if (event.queryRunner && event.queryRunner.isTransactionActive) {
       const store = this.getOrCreateTxStore(event.queryRunner);
       store.softRemoved.push(event);
-    } else if (typeof (this as any).afterSoftRemoveCommitted === "function") {
-      await (this as any).afterSoftRemoveCommitted(event);
+    } else if (typeof this.afterSoftRemoveCommitted === "function") {
+      await this.afterSoftRemoveCommitted(event);
     }
   }
 
@@ -105,24 +120,24 @@ implements EntitySubscriberInterface<T>
     if (this.getOrCreateTxDepth(event.queryRunner) === 0) {
       const store = this.getOrCreateTxStore(event.queryRunner);
       if (store) {
-        if (typeof (this as any).afterInsertCommitted === "function") {
+        if (typeof this.afterInsertCommitted === "function") {
           for (const insertEvent of store.inserted) {
-            await (this as any).afterInsertCommitted(insertEvent);
+            await this.afterInsertCommitted!(insertEvent);
           }
         }
-        if (typeof (this as any).afterUpdateCommitted === "function") {
+        if (typeof this.afterUpdateCommitted === "function") {
           for (const updateEvent of store.updated) {
-            await (this as any).afterUpdateCommitted(updateEvent);
+            await this.afterUpdateCommitted!(updateEvent);
           }
         }
-        if (typeof (this as any).afterRemoveCommitted === "function") {
+        if (typeof this.afterRemoveCommitted === "function") {
           for (const removeEvent of store.removed) {
-            await (this as any).afterRemoveCommitted(removeEvent);
+            await this.afterRemoveCommitted!(removeEvent);
           }
         }
-        if (typeof (this as any).afterSoftRemoveCommitted === "function") {
+        if (typeof this.afterSoftRemoveCommitted === "function") {
           for (const softRemoveEvent of store.softRemoved) {
-            await (this as any).afterSoftRemoveCommitted(softRemoveEvent);
+            await this.afterSoftRemoveCommitted!(softRemoveEvent);
           }
         }
         store.inserted = [];
